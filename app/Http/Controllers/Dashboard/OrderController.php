@@ -528,6 +528,31 @@ class OrderController extends Controller
         catch (RequestException $exception) { return response()->json(['ok' => false, 'message' => $exception->response?->json('message') ?: 'No fue posible cambiar el estado.', 'errors' => $exception->response?->json('errors') ?: []], $exception->response?->status() ?: 502); }
     }
 
+    public function addProductManagement(Request $request, DashboardApiClient $api): JsonResponse
+    {
+        if (! $this->isRoot($request)) return response()->json(['ok' => false, 'message' => 'Solo un usuario ROOT puede acceder a esta gestion.'], 403);
+        $validated = $request->validate([
+            'reference' => ['required', 'string', 'max:60'],
+            'sku' => ['required', 'string', 'max:60'],
+            'size' => ['required', 'string', 'max:20'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'discount' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+        try {
+            return response()->json([
+                'ok' => true,
+                'data' => $api->addProductManagement($validated, $this->actor($request)),
+                'message' => 'Producto agregado al pedido correctamente.',
+            ]);
+        } catch (RequestException $exception) {
+            return response()->json([
+                'ok' => false,
+                'message' => $exception->response?->json('message') ?: 'No fue posible agregar el producto.',
+                'errors' => $exception->response?->json('errors') ?: [],
+            ], $exception->response?->status() ?: 502);
+        }
+    }
+
     public function updateData(Request $request, DashboardApiClient $api, UserCountryAccessService $countryAccess): JsonResponse
     {
         $validated = $request->validate([

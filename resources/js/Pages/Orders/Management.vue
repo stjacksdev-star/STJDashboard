@@ -19,6 +19,16 @@ const statusLoading = ref(false);
 const statusSaving = ref(false);
 const statusError = ref('');
 const statusSuccess = ref('');
+const showProductModal = ref(false);
+const productReference = ref('');
+const productOrder = ref(null);
+const productForm = ref({ sku: '', size: '', quantity: 1, discount: 0 });
+const productInfo = ref(null);
+const productLoading = ref(false);
+const productValidating = ref(false);
+const productSaving = ref(false);
+const productError = ref('');
+const productSuccess = ref('');
 
 function defaultForm() {
     return {
@@ -171,6 +181,65 @@ async function saveStatus() {
     } catch (exception) { statusError.value = exception.response?.data?.message || 'No fue posible cambiar el estado.'; }
     finally { statusSaving.value = false; }
 }
+
+function openProductModal() {
+    showProductModal.value = true;
+    productReference.value = '';
+    productOrder.value = null;
+    productForm.value = { sku: '', size: '', quantity: 1, discount: 0 };
+    productInfo.value = null;
+    productError.value = '';
+    productSuccess.value = '';
+}
+function closeProductModal() {
+    if (!productLoading.value && !productValidating.value && !productSaving.value) showProductModal.value = false;
+}
+async function lookupProductOrder() {
+    if (!productReference.value.trim()) { productError.value = 'Ingrese la referencia STJ del pedido.'; return; }
+    productLoading.value = true; productError.value = ''; productSuccess.value = '';
+    try {
+        const response = await window.axios.post('/dashboard-api/orders/status-management/lookup', { search: productReference.value.trim() });
+        const found = response.data.data;
+        if (found.status !== 'RECIBIDO') {
+            productOrder.value = null;
+            productError.value = `El pedido esta en estado ${found.status}. Solo se permiten pedidos RECIBIDO.`;
+            return;
+        }
+        productOrder.value = found;
+        productReference.value = found.reference;
+        productForm.value = { sku: '', size: '', quantity: 1, discount: 0 };
+        productInfo.value = null;
+    } catch (exception) { productError.value = exception.response?.data?.message || 'No fue posible consultar el pedido.'; }
+    finally { productLoading.value = false; }
+}
+async function validateProduct() {
+    if (!productForm.value.sku.trim() || !productOrder.value) return;
+    productValidating.value = true; productError.value = ''; productSuccess.value = ''; productInfo.value = null;
+    try {
+        const response = await window.axios.get('/dashboard-api/orders/product', {
+            params: { country: productOrder.value.countryId, sku: productForm.value.sku.trim() },
+        });
+        productInfo.value = response.data.data;
+        productForm.value.sku = productInfo.value.sku;
+        productForm.value.size = productInfo.value.sizes?.[0] || '';
+    } catch (exception) { productError.value = exception.response?.data?.message || 'El articulo no existe o no esta activo para el pais del pedido.'; }
+    finally { productValidating.value = false; }
+}
+async function saveProduct() {
+    if (!productInfo.value) { productError.value = 'Valide primero el codigo del producto.'; return; }
+    if (!window.confirm(`¿Agregar ${productForm.value.quantity} unidad(es) de ${productInfo.value.sku}, talla ${productForm.value.size}, al pedido ${productReference.value}?`)) return;
+    productSaving.value = true; productError.value = ''; productSuccess.value = '';
+    try {
+        const response = await window.axios.post('/dashboard-api/orders/product-management', {
+            reference: productReference.value,
+            ...productForm.value,
+        });
+        productSuccess.value = response.data.message || 'Producto agregado correctamente.';
+        productForm.value = { sku: '', size: '', quantity: 1, discount: 0 };
+        productInfo.value = null;
+    } catch (exception) { productError.value = exception.response?.data?.message || 'No fue posible agregar el producto.'; }
+    finally { productSaving.value = false; }
+}
 </script>
 
 <template>
@@ -201,8 +270,54 @@ async function saveStatus() {
                     <p class="app-muted mt-2 flex-1 text-sm leading-6">Busque por referencia STJ o ID, seleccione un estado válido y registre el motivo obligatorio.</p>
                     <button type="button" class="mt-5 self-start rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" @click="openStatusModal">Gestionar</button>
                 </article>
+                <article class="app-surface flex min-h-56 flex-col rounded-lg border p-6">
+                    <div class="flex h-11 w-11 items-center justify-center rounded-lg bg-emerald-50 text-xl text-emerald-600">＋</div>
+                    <h2 class="app-text mt-5 text-xl font-semibold">Agregar producto a un pedido</h2>
+                    <p class="app-muted mt-2 flex-1 text-sm leading-6">Agregue manualmente un producto activo a un pedido que permanezca en estado RECIBIDO.</p>
+                    <button type="button" class="mt-5 self-start rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" @click="openProductModal">Agregar</button>
+                </article>
             </div>
         </section>
+
+        <div v-if="showProductModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="closeProductModal">
+            <div class="app-surface max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border shadow-2xl">
+                <div class="flex items-center justify-between border-b px-6 py-4">
+                    <div><p class="app-primary-text text-xs font-semibold uppercase">Gestion ROOT</p><h2 class="app-text mt-1 text-xl font-semibold">Agregar producto a un pedido</h2></div>
+                    <button type="button" class="app-muted text-2xl" @click="closeProductModal">×</button>
+                </div>
+                <div class="p-6">
+                    <form class="flex gap-3" @submit.prevent="lookupProductOrder">
+                        <input v-model="productReference" class="app-surface app-text h-11 flex-1 rounded-md border px-3" maxlength="60" placeholder="Referencia STJ" required :disabled="Boolean(productOrder)" />
+                        <button class="rounded-md bg-blue-600 px-5 text-sm font-semibold text-white disabled:opacity-60" :disabled="productLoading || Boolean(productOrder)">{{ productLoading ? 'Consultando...' : 'Consultar' }}</button>
+                    </form>
+                    <div v-if="productOrder" class="mt-5">
+                        <div class="app-surface-soft grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+                            <p><span class="app-muted text-xs uppercase">Pedido</span><br><strong>#{{ productOrder.orderId }} · {{ productOrder.reference }}</strong></p>
+                            <p><span class="app-muted text-xs uppercase">Estado</span><br><strong>{{ productOrder.status }}</strong></p>
+                            <p><span class="app-muted text-xs uppercase">Pais</span><br>{{ productOrder.country || productOrder.countryId }}</p>
+                            <p><span class="app-muted text-xs uppercase">Pago</span><br>{{ productOrder.paymentType }} · {{ productOrder.paymentStatus }}</p>
+                        </div>
+                        <form class="mt-5 space-y-4" @submit.prevent="saveProduct">
+                            <div class="flex items-end gap-3">
+                                <label class="field flex-1"><span>Codigo del producto</span><input v-model="productForm.sku" maxlength="60" required @input="productInfo = null" /></label>
+                                <button type="button" class="h-11 rounded-md border px-4 text-sm font-semibold disabled:opacity-60" :disabled="productValidating || !productForm.sku.trim()" @click="validateProduct">{{ productValidating ? 'Validando...' : 'Validar' }}</button>
+                            </div>
+                            <div v-if="productInfo" class="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                                <strong>{{ productInfo.sku }} · {{ productInfo.name }}</strong><br>Precio del pais: {{ Number(productInfo.price).toFixed(2) }}
+                            </div>
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <label class="field"><span>Talla</span><select v-model="productForm.size" required :disabled="!productInfo"><option value="" disabled>Seleccione</option><option v-for="size in productInfo?.sizes || []" :key="size" :value="size">{{ size }}</option></select></label>
+                                <label class="field"><span>Cantidad</span><input v-model.number="productForm.quantity" type="number" min="1" max="999" required /></label>
+                                <label class="field"><span>Descuento %</span><input v-model.number="productForm.discount" type="number" min="0" max="100" step="0.01" required /></label>
+                            </div>
+                            <div class="flex justify-end"><button class="rounded-md bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60" :disabled="productSaving || !productInfo || !productForm.size">{{ productSaving ? 'Agregando...' : 'Agregar producto' }}</button></div>
+                        </form>
+                    </div>
+                    <div v-if="productError" class="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">{{ productError }}</div>
+                    <div v-if="productSuccess" class="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">{{ productSuccess }}</div>
+                </div>
+            </div>
+        </div>
 
         <div v-if="showStatusModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="closeStatusModal">
             <div class="app-surface w-full max-w-2xl rounded-xl border shadow-2xl">
