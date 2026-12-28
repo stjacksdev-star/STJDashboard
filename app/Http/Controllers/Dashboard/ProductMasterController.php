@@ -32,7 +32,7 @@ class ProductMasterController extends Controller
         try {
             return response()->json([
                 'ok' => true,
-                'data' => $api->importProductMaster($validated['file']),
+                'data' => $api->importProductMaster($validated['file'], (array) $request->session()->get('stj.user', [])),
                 'message' => 'Importacion de productos finalizada.',
             ]);
         } catch (RequestException $exception) {
@@ -51,7 +51,7 @@ class ProductMasterController extends Controller
         try {
             return response()->json([
                 'ok' => true,
-                'data' => $api->importProductPhotos($validated['file']),
+                'data' => $api->importProductPhotos($validated['file'], (array) $request->session()->get('stj.user', [])),
                 'message' => 'Importacion de fotografias finalizada.',
             ]);
         } catch (ConnectionException $exception) {

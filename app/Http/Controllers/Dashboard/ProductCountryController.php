@@ -32,7 +32,7 @@ class ProductCountryController extends Controller
         try {
             return response()->json([
                 'ok' => true,
-                'data' => $api->importProductCountry((int) $validated['country'], $validated['file']),
+                'data' => $api->importProductCountry((int) $validated['country'], $validated['file'], (array) $request->session()->get('stj.user', [])),
                 'message' => 'Importacion de productos por pais finalizada.',
             ]);
         } catch (RequestException $exception) {
@@ -51,7 +51,7 @@ class ProductCountryController extends Controller
         try {
             return response()->json([
                 'ok' => true,
-                'data' => $api->deactivateProductCountry((int) $validated['country'], $validated['reason'], $validated['file']),
+                'data' => $api->deactivateProductCountry((int) $validated['country'], $validated['reason'], $validated['file'], (array) $request->session()->get('stj.user', [])),
                 'message' => 'Baja de productos por pais finalizada.',
             ]);
         } catch (RequestException $exception) {

@@ -1614,14 +1614,14 @@ class DashboardApiClient
      *
      * @throws RequestException
      */
-    public function importProductMaster(UploadedFile $file): array
+    public function importProductMaster(UploadedFile $file, array $user): array
     {
         $response = Http::baseUrl(rtrim((string) config('stj.api.base_url'), '/'))
             ->timeout(max(120, (int) config('stj.api.timeout')))
             ->withToken((string) config('stj.api.dashboard_token'))
             ->acceptJson()
             ->attach('file', fopen($file->getRealPath(), 'rb'), $file->getClientOriginalName())
-            ->post('/dashboard/products/master/import');
+            ->post('/dashboard/products/master/import', $this->productImportActor($user));
 
         $response->throw();
 
@@ -1633,14 +1633,14 @@ class DashboardApiClient
      *
      * @throws RequestException
      */
-    public function importProductPhotos(UploadedFile $file): array
+    public function importProductPhotos(UploadedFile $file, array $user): array
     {
         $response = Http::baseUrl(rtrim((string) config('stj.api.base_url'), '/'))
             ->timeout(max(900, (int) config('stj.api.photo_import_timeout')))
             ->withToken((string) config('stj.api.dashboard_token'))
             ->acceptJson()
             ->attach('file', fopen($file->getRealPath(), 'rb'), $file->getClientOriginalName())
-            ->post('/dashboard/products/master/photos/import');
+            ->post('/dashboard/products/master/photos/import', $this->productImportActor($user));
 
         $response->throw();
 
@@ -1724,7 +1724,7 @@ class DashboardApiClient
      *
      * @throws RequestException
      */
-    public function importProductCountry(int $country, UploadedFile $file): array
+    public function importProductCountry(int $country, UploadedFile $file, array $user): array
     {
         $response = Http::baseUrl(rtrim((string) config('stj.api.base_url'), '/'))
             ->timeout(max(180, (int) config('stj.api.timeout')))
@@ -1733,6 +1733,7 @@ class DashboardApiClient
             ->attach('file', fopen($file->getRealPath(), 'rb'), $file->getClientOriginalName())
             ->post('/dashboard/products/country/import', [
                 'country' => $country,
+                ...$this->productImportActor($user),
             ]);
 
         $response->throw();
@@ -1745,7 +1746,7 @@ class DashboardApiClient
      *
      * @throws RequestException
      */
-    public function deactivateProductCountry(int $country, string $reason, UploadedFile $file): array
+    public function deactivateProductCountry(int $country, string $reason, UploadedFile $file, array $user): array
     {
         $response = Http::baseUrl(rtrim((string) config('stj.api.base_url'), '/'))
             ->timeout(max(180, (int) config('stj.api.timeout')))
@@ -1754,6 +1755,7 @@ class DashboardApiClient
             ->attach('file', fopen($file->getRealPath(), 'rb'), $file->getClientOriginalName())
             ->post('/dashboard/products/country/deactivate', [
                 'country' => $country,
+                ...$this->productImportActor($user),
                 'reason' => $reason,
             ]);
 
@@ -2084,6 +2086,14 @@ class DashboardApiClient
      * @param  array<string, mixed>  $actor
      * @return array<string, string>
      */
+    private function productImportActor(array $user): array
+    {
+        return $this->multipartActor([
+            'id' => $user['idUser'] ?? $user['id'] ?? null,
+            'name' => $user['nombre'] ?? $user['name'] ?? null,
+        ]);
+    }
+
     private function multipartActor(array $actor): array
     {
         return collect($actor)
