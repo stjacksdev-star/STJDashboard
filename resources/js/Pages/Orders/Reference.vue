@@ -112,12 +112,15 @@ const cardPaymentIncreaseTolerance = 0.05;
 const editingProduct = computed(() =>
     products.value.find((product) => Number(product.id) === Number(editingLineId.value)) || null,
 );
+const keepsOrderVariant = computed(() => editingProduct.value !== null
+    && String(lineForm.value.sku).trim() === String(editingProduct.value.sku).trim()
+    && String(lineForm.value.size).trim() === String(editingProduct.value.size).trim());
 const lineEditProjectedDifference = computed(() => {
     if (!editingProduct.value || !order.value) {
         return 0;
     }
 
-    const validationProduct = productValidation.value?.ok ? productValidation.value.product : null;
+    const validationProduct = !keepsOrderVariant.value && productValidation.value?.ok ? productValidation.value.product : null;
     const price = Number(validationProduct?.price ?? editingProduct.value.price ?? 0);
     const quantity = Math.max(0, Number(lineForm.value.quantity || 0));
     const discount = Math.max(0, Math.min(100, Number(lineForm.value.discount || 0)));
@@ -125,8 +128,7 @@ const lineEditProjectedDifference = computed(() => {
     const unchanged = price === Number(editingProduct.value.price)
         && quantity === Number(editingProduct.value.quantity)
         && discount === Number(editingProduct.value.discount)
-        && String(lineForm.value.sku).trim() === String(editingProduct.value.sku)
-        && String(lineForm.value.size).trim() === String(editingProduct.value.size);
+        && keepsOrderVariant.value;
     const base = roundMoney(quantity * price);
     const nextSubtotal = unchanged ? currentSubtotal : roundMoney(base - roundMoney(base * discount / 100));
     const currentCalculated = Number(order.value?.totals?.paidCalculated || 0);
@@ -331,7 +333,9 @@ async function saveOrderData() {
 }
 
 async function validateLineProduct() {
-    if (!lineForm.value.sku || !form.value.country) {
+    const { sku, size } = lineForm.value;
+    const country = form.value.country;
+    if (keepsOrderVariant.value || !sku || !country) {
         productValidation.value = null;
         return;
     }
@@ -342,16 +346,20 @@ async function validateLineProduct() {
         message: 'Validando articulo...',
         product: null,
     };
+    const pending = productValidation.value;
+    const isCurrent = () => productValidation.value === pending
+        && lineForm.value.sku === sku && lineForm.value.size === size && form.value.country === country;
 
     try {
         const response = await window.axios.get('/dashboard-api/orders/product', {
             params: {
-                country: form.value.country,
-                sku: lineForm.value.sku,
-                size: lineForm.value.size || undefined,
+                country,
+                sku,
+                size: size || undefined,
             },
         });
 
+        if (!isCurrent()) return;
         productValidation.value = {
             loading: false,
             ok: true,
@@ -359,6 +367,7 @@ async function validateLineProduct() {
             product: response.data.data,
         };
     } catch (exception) {
+        if (!isCurrent()) return;
         productValidation.value = {
             loading: false,
             ok: false,
@@ -1208,6 +1217,7 @@ onMounted(() => {
                                                 v-model="lineForm.sku"
                                                 type="text"
                                                 class="app-surface app-text h-9 w-28 rounded-md border px-2 text-sm outline-none"
+                                                @input="productValidation = null"
                                                 @blur="validateLineProduct"
                                             />
                                             <div
@@ -1231,6 +1241,8 @@ onMounted(() => {
                                             v-model="lineForm.size"
                                             type="text"
                                             class="app-surface app-text h-9 w-20 rounded-md border px-2 text-sm outline-none"
+                                            @input="productValidation = null"
+                                            @blur="validateLineProduct"
                                         />
                                         <template v-else>
                                             <div :class="productChanged(product) ? 'line-through' : ''">{{ productOriginal(product, 'size') }}</div>
